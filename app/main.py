@@ -18,6 +18,8 @@ from fastapi import FastAPI, Depends, HTTPException, Request, Form
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from sqlalchemy import update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import engine, get_db
@@ -136,7 +138,15 @@ def shorten_url(
         expires_at=expires_at,
     )
     db.add(url_record)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return templates.TemplateResponse(
+            request, "index.html",
+            {"error": f"The alias '{short_code}' is already taken. Try another."},
+            status_code=409,
+        )
     db.refresh(url_record)  # Reload from DB to get auto-set fields (id, created_at)
 
     result = url_record
@@ -216,7 +226,11 @@ def redirect_to_url(short_code: str, db: Session = Depends(get_db)):
         )
 
     # Increment click counter
-    url_record.clicks += 1
+    db.execute(
+        update(models.URL)
+        .where(models.URL.id == url_record.id)
+        .values(clicks=models.URL.clicks + 1)
+    )
     db.commit()
 
     # 302 Temporary Redirect — preserves our ability to count clicks and expire links

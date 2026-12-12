@@ -61,6 +61,8 @@ class URLCreate(BaseModel):
     def expiry_must_be_positive(cls, v: Optional[int]) -> Optional[int]:
         if v is not None and v < 1:
             raise ValueError("Expiry must be at least 1 day.")
+        if v is not None and v > 3650:
+            raise ValueError("Expiry can be at most 3650 days.")
         return v
 
 
